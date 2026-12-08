@@ -1,0 +1,77 @@
+# lucy file
+
+*Track and restore server files*
+
+Run file commands from the server workspace, using paths relative to `lucy.yaml`. Stop the server before changing tracked files.
+
+```bash
+lucy file track server.properties
+lucy file list
+lucy file update server.properties
+lucy file history server.properties
+lucy file recover server.properties
+```
+
+Tracking saves the current file as an accepted revision. Use `--immutable` to warn about changes, `--no-hash` to check presence only, or `--recover-url <url>` to provide a recovery source. Presence-only files cannot be recovered.
+
+`lucy file track` and `lucy file untrack` accept shell-style patterns relative to the workspace. Quote a pattern to resolve it against the workspace instead of your shell:
+
+```bash
+lucy file track 'config/*.json'
+lucy file track 'scripts/**/*.sh'
+lucy file untrack 'config/*.json'
+```
+
+`*` and `?` match within one path component, `[abc]`, `[a-z]`, and `[!abc]` match one character, and `**` matches any number of directories, including none. One invocation applies every match atomically. Directories are skipped with a warning. A pattern must match at least one file or directory. A path that names an existing workspace entry is selected literally, even when it contains `*`, `?`, or `[`. Hidden files need an explicit leading dot; `.lucy` and `.git` stay excluded.
+
+`lucy file update`, `lucy file recover`, `lucy file lock`, and `lucy file unlock` also accept patterns, but match them against tracked declarations instead of the workspace. A deleted working file still matches: `recover` restores it, `unlock` changes its policy, and `lock` reports it as skipped. A pattern must select at least one tracked declaration. `recover` reports matched presence-only entries as skipped. Hidden tracked paths require an explicit leading dot, just as they do during workspace selection. A path that names a tracked declaration is selected literally, even when it contains `*`, `?`, or `[`.
+
+Use `lucy file lock <path>` to accept the current contents and warn about future changes, and `lucy file unlock <path>` to allow changes without warnings. `lucy file untrack <path>` stops tracking without deleting the file.
+
+`lucy file recover` restores the current accepted revision; `lucy file revert` restores an earlier one. Both preserve a local copy of the contents they replace. Pass several paths to `track`, `untrack`, `update`, `recover`, `lock`, or `unlock`; use `--all` with `update` or `recover` to select all applicable files.
+
+For step-by-step examples, see [File tracking](File-tracking) and [Recover and revert files](Recover-and-revert-files).
+
+## Flags
+
+### Track
+
+**`--immutable`** (boolean, default: `false`)
+
+Mark the file immutable. Immutable files require an accepted hash and produce warnings when working content deviates. Conflicts with `--no-hash`.
+
+**`--recover-url`** (string)
+
+Record an explicit remote recovery source URL for the file. Requires an accepted hash. Conflicts with `--no-hash`.
+
+**`--no-hash`** (boolean, default: `false`)
+
+Track the file for presence only without recording an accepted hash. Presence-only files cannot be recovered. Conflicts with `--immutable` and `--recover-url`.
+
+### Update
+
+**`--from-source`** (boolean, default: `false`)
+
+Fetch fresh bytes from `recover_url`, preserve displaced working bytes, replace the working file, and accept the new digest. Requests bypass stale network caches and skip the prior-digest check.
+
+**`--all`** (boolean, default: `false`)
+
+Atomically update all tracked files. When combined with `--from-source`, selects all tracked entries that declare a `recover_url`. Conflicts with positional paths.
+
+### Recover
+
+**`--all`** (boolean, default: `false`)
+
+Atomically restore all tracked entries that have an accepted hash. Conflicts with positional paths.
+
+### Revert
+
+**`<hash>`** (string)
+
+Positional accepted hash (`sha256:<64 lowercase hex>`) to restore and accept.
+
+**`--revision`** (integer)
+
+Revision number of a recorded event to restore and accept, as shown by `lucy file history`: `#36` is the workspace event sequence, `revision 34` the revision that event activated, and the two numbers differ. Revisions are workspace-wide: one transaction activates one revision for every file it touched, and a revert reactivates an older revision instead of minting a new one. Use this to disambiguate recurrent digests. Conflicts with the positional hash argument.
+
+See also [Global Flags](Global-flags) and [File tracking](File-tracking).

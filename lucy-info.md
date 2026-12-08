@@ -1,0 +1,25 @@
+# lucy info
+
+*Inspect a package or local mod/plugin archive*
+
+```bash
+lucy info modrinth:fabric-api
+lucy info modrinth:lithium@0.12.4
+lucy info ./mods/worldedit-7.3.0.jar
+```
+
+Use a package reference or a local `.jar`, `.pyz`, or `.mcdr` file. Bare package names use the current lock when possible; otherwise lucy searches the applicable sources. You can run the command outside a server workspace.
+
+Builds are shown as the source reports them. Use `--json` to inspect the complete build history.
+
+Local files are inspected regardless of upstream matches. The optional upstream lookup uses the network. Archives containing several packages show each one separately.
+
+Some sources provide only project-level information. A requested version is shown as typed and is not resolved against the build list. Spiget build lists are metadata only: only the resource's current version has a download lucy can fetch.
+
+## Flags
+
+**`--long, -l`** (boolean, default: `false`)
+
+Show full descriptions, dependency constraints, and all project details.
+
+See [Global Flags](Global-flags) for JSON and output options.

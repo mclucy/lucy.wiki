@@ -1,0 +1,87 @@
+# Global flags
+
+*Common output and diagnostic options*
+
+## Output and automation
+
+Use `--no-color` to disable colors, or `--no-interactive` to disable prompts. Progress prints as append-only lines and follows the color state; `--json` suppresses it. A command that must ask for a choice without a terminal fails and names the flag that supplies it. `lucy upgrade` also fails when its plan has changes without a terminal, unless `--no-interactive` or JSON output is enabled. `--no-style` combines both options.
+
+Commands that support machine-readable output accept `--json` or `--json-compact`. For example:
+
+```bash
+lucy status --json
+lucy schema status
+```
+
+Machine output is typed. Where a result or a nested choice has several shapes, the object carries a `kind` member that names the shape, so a reader selects the shape before decoding its fields. Package changes, installation outcomes, import outcomes, upgrade outcomes, and failures all work this way. Failures are a typed union too, classified as usage, cancellation, panic, resolution, or operation.
+
+`lucy schema` lists the commands that support JSON output. `lucy schema <COMMAND...>` prints the JSON Schema for one command's result, and `lucy schema --error` prints the shared failure schema. `lucy compile` does not support JSON output. See a command's help for its options.
+
+## Diagnostics
+
+Lucy writes diagnostic logs to `~/Library/Logs/lucy/lucy.log` on macOS, `~/.local/share/lucy/logs/lucy.log` on Linux, or `%APPDATA%/lucy/logs/lucy.log` on Windows. Use `--log-file <path>` to choose another location and `--print-logs` to show logs in the terminal. `--log-level` controls the displayed severity (`debug`, `info`, `warn`, `error`, or `fatal`); the file retains debug details.
+
+## Server selection
+
+`lucy --server NAME COMMAND` runs the invocation in a registered server's directory, so relative paths in the command's arguments resolve there. Place the flag before the subcommand:
+
+```bash
+lucy --server survival status
+```
+
+The value must be an available name from [`lucy server list`](lucy-install#known-servers), not a filesystem path. A name that matches no available server, or several, fails before the command runs; an ambiguous name lists the matching paths. Without the flag, commands keep their normal working-directory behavior.
+## Flags
+
+### Meta
+
+**`--version, -v`** (boolean)
+
+Print the current `lucy` version and exit. This flag belongs to the root command; use `lucy --version`, not `lucy <command> --version`.
+
+### Server selection
+
+**`--server`** (string)
+
+Run this invocation in the server registered under this name. The value must be a name shown by `lucy server list`. Missing, unreadable, invalid, and ambiguous names fail before the command runs.
+
+### Output style
+
+**`--no-color`** (boolean, default: `false`)
+
+Disable ANSI colors. Text attributes such as bold or underline survive, so output stays readable in environments that do not support color or when piping output to another program.
+
+**`--no-interactive`** (boolean, default: `false`)
+
+Disable prompts and other interactive effects. A command that would have to ask for input fails instead, naming the flag that carries the same choice.
+
+**`--no-style`** (boolean, default: `false`)
+
+Same as `--no-color --no-interactive`.
+
+**`--json`** (boolean, default: `false`)
+
+Print JSON indented with 2 spaces. Success documents go to stdout; failure documents go to stderr.
+
+**`--json-compact`** (boolean, default: `false`)
+
+Print JSON without indentation; wins over `--json`.
+
+### Logging
+
+**`--log-level`** (string, default: `info`)
+
+Set the minimum severity that `--print-logs` mirrors to the terminal: `debug`, `info`, `warn`, `error`, or `fatal`. The log file always receives debug records regardless of this setting.
+
+**`--log-file`** (string, default: `platform-specific`)
+
+Append diagnostic logs to this file. Parent directories are created when needed. The command fails before its action if the destination cannot be opened.
+
+The default is `lucy.log` under `~/Library/Logs/lucy` on macOS, `~/.local/share/lucy/logs` on Linux, or `%APPDATA%/lucy/logs` on Windows.
+
+**`--print-logs`** (boolean, default: `false`)
+
+Mirror diagnostic records to stderr at the level set by `--log-level`. The log file keeps receiving the same records, plus debug detail. User reports remain independent. In machine mode the terminal mirror is suppressed so stdout and stderr keep their single-document contract; read the log file instead.
+
+### Network
+
+GitHub release downloads can use a mirror. Set `github.proxy` with `lucy config set`; see [`lucy config`](lucy-config).

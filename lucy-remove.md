@@ -1,0 +1,36 @@
+# lucy remove
+
+*Remove mods and plugins from a server*
+
+Remove one or more packages declared in `lucy.yaml`:
+
+```bash
+lucy remove modrinth:lithium
+lucy remove modrinth:fabric-api modrinth:lithium
+```
+
+A dependency stays installed while another package needs it. Lucy removes files it installed that are no longer needed, but leaves your manually placed files, worlds, and server configuration alone. If removal fails, the manifest and lock remain unchanged.
+
+Lucy normally infers the mod or plugin type from the server; use `--ecosystem` to select it explicitly. `--locked` prevents new version resolution, and `--offline` prevents network access. See [`lucy add`](lucy-add) to add a package again; specify a version if you want to pin it.
+
+## Flags
+
+### Arguments
+
+**`package`** (string, required)
+
+One or more package references, in the same `modrinth:project`, `curseforge:project`, or `mcdr:project` form accepted by [`lucy add`](lucy-add). Bare names resolve as the same shortcuts: a unique match in the current lock, otherwise Modrinth (or the MCDR catalogue for MCDR plugins). Only packages declared directly in the manifest can be removed — dependencies remain installed while another package still needs them.
+
+**`--ecosystem`** (string)
+
+Remove the package from this mod or plugin type: `fabric`, `quilt`, `forge`, `neoforge`, `bukkit`, `paper`, or `mcdr`. When omitted, it is inferred from the declared server.
+
+**`--locked`** (boolean, default: `false`)
+
+Do not resolve new versions; fail when the lock cannot satisfy the remaining packages.
+
+**`--offline`** (boolean, default: `false`)
+
+Disallow network acquisition for any re-resolution this triggers. Removal changes the manifest, so a removal that requires re-resolution fails under `--offline`; combine it with `--locked` to reuse the existing lock without going upstream.
+
+See also [Global Flags](Global-flags) and [`lucy add`](lucy-add).

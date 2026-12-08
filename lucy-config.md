@@ -1,0 +1,85 @@
+# lucy config
+
+*Set machine-specific preferences*
+
+Use `lucy config` for settings specific to your machine, such as the Java runtime to use. Server requirements belong in `lucy.yaml` so they can travel with the server.
+
+## Choose a Java runtime
+
+Set a Java home directory or executable for the current workspace:
+
+```bash
+lucy config set java.home /opt/homebrew/opt/openjdk@21
+lucy config get java.home
+```
+
+Use `--global` to set a preference for all workspaces. A workspace setting takes precedence. Set an empty workspace value to return to automatic selection, even if a global value is set:
+
+```bash
+lucy config set --global java.home /usr/lib/jvm/temurin-21
+lucy config set java.home ""
+```
+
+Lucy uses the configured runtime even when it falls short of the server's requirements. See [`lucy java`](lucy-java) to set requirements for the server itself.
+
+## Choose how installed files share store content
+
+`store.link` selects how files installed from the artifact store share content with it.
+
+`clone` (the default) installs copy-on-write clones where the filesystem supports it, such as APFS, btrfs, and XFS, and plain copies elsewhere. `hardlink` makes installed files hardlinks of the stored copy and removes their write bits, so they are read-only: a server that rewrites one in place fails instead of changing the shared copy. Files whose mode cannot match the stored copy, such as executable launch scripts, are clones. Hardlinks require the store and the server on one filesystem; otherwise lucy clones or copies. On Windows, lucy cannot share a stored inode, so `hardlink` installs plain copies and keeps their write bits.
+
+```bash
+lucy config set store.link hardlink
+lucy config set --global store.link clone
+```
+
+Choose `hardlink` when the server does not rewrite its installed files and you want to avoid duplicating stored bytes. An invalid value fails every command except `lucy config`, `docs`, `schema`, and `self-update`, with an error that names `store.link`.
+
+## Choose a release mirror and API key
+
+`github.proxy` prefixes GitHub release download URLs with a mirror, for example `https://ghfast.top/`. The value must be an absolute HTTP(S) URL without a query or fragment. An empty value downloads from GitHub directly. Only release asset downloads use the mirror; API and metadata requests go to GitHub directly.
+
+`curseforge.api_key` supplies a CurseForge API key for this machine. A non-empty key overrides the key embedded in this `lucy` build. An empty value keeps the embedded key.
+
+```bash
+lucy config set github.proxy https://ghfast.top/
+lucy config set github.proxy ""   # download from GitHub directly
+```
+
+Set `curseforge.api_key` in the global configuration file, so the key stays out of your shell history:
+
+```yaml
+curseforge:
+  api_key: your-curseforge-key
+```
+
+`lucy config get` masks a secret in section and whole-configuration output. Read one with `lucy config get curseforge.api_key`.
+
+## Configuration files
+
+Workspace settings live in `.lucy/config.yaml`. Global settings live in `~/Library/Application Support/lucy/config.yaml` on macOS, `$XDG_CONFIG_HOME/lucy/config.yaml` (usually `~/.config/lucy/config.yaml`) on Linux, or `%APPDATA%\lucy\config.yaml` on Windows. Relative Java paths are resolved from the directory of the relevant configuration scope.
+
+`lucy init` creates a workspace configuration if none exists. You can also create one yourself, including before initialization:
+
+```bash
+lucy config create
+lucy config create --global
+```
+
+`lucy config get` shows the effective settings; add `--global` to inspect global settings without workspace overrides. The selected configuration file must exist. `lucy config set` creates it when needed, and writes only that key.
+
+Lucy preserves comments already in the file.
+
+Use `lucy config create --force` to replace an existing file, discarding its settings and comments.
+
+## Flags
+
+**`--global`** (boolean, default: `false`)
+
+Read or write the global configuration file instead of the workspace one. For `get`, exclude workspace overrides from the result.
+
+**`--force, -f`** (boolean, default: `false`)
+
+Replace an existing file when used with `create`.
+
+See also [`lucy java`](lucy-java), [`lucy init`](lucy-init), and [Global Flags](Global-flags).

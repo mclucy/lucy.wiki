@@ -1,0 +1,95 @@
+# lucy add
+
+*Add mods and plugins to a server*
+
+Add a package by its source-qualified reference. Lucy records it in `lucy.yaml` and installs it with its required dependencies.
+
+```bash
+lucy add modrinth:lithium
+lucy add modrinth:fabric-api@0.165.1+26.4
+lucy add hangar:HelpChat/PlaceholderAPI
+lucy add spiget:6245
+```
+
+Use [`lucy search`](lucy-search) to find packages. A bare name can also work: lucy checks the current lock first, then uses Modrinth (or the MCDR catalogue for an MCDR plugin). Use a source-qualified reference for Hangar and Spiget, and whenever a name is ambiguous.
+
+An `@version` suffix pins a version. For a new package without a suffix, lucy prefers a release and may select a prerelease if necessary. Adding an existing package without a suffix keeps its version rule and file pattern. Use `@any` to remove an exact version pin. If resolution fails, the manifest and lock remain unchanged.
+
+Lucy normally infers the mod or plugin type from the server. Use `--ecosystem` when it needs help, for example:
+
+```bash
+lucy add mcdr:synced --ecosystem mcdr
+```
+
+## Hangar and Spiget
+
+Hangar references use Hangar's `owner/slug` coordinate, such as `hangar:HelpChat/PlaceholderAPI`. Spiget references use the numeric SpigotMC resource ID, such as `spiget:6245`. `lucy search` prints the reference for either source. For installation, a Spiget resource name works only when exactly one resource matches it; an ambiguous name fails with the matching IDs instead of choosing one.
+
+Both sources publish Bukkit-lineage plugins. Lucy installs them only on targets that load Bukkit or Paper plugins: Paper, Purpur, and Paperclip-based forks. Fabric, Quilt, Forge, NeoForge, and proxy (BungeeCord, Waterfall, or Velocity) targets are rejected. Lucy installs only Hangar's Paper builds; Waterfall and Velocity projects are not package targets.
+
+Hangar versions are filtered against the Minecraft versions declared for the Paper platform. When a version declares no platform compatibility, lucy keeps the build but warns that compatibility is unverified. Spiget publishes no per-version Minecraft version or loader data, so lucy cannot verify Spiget compatibility and warns when it selects a Spiget version. Spiget also publishes no release channel, so `@stable` cannot be satisfied and a Spiget package on `stable` is not upgraded.
+
+Hangar declares plugin dependencies, and lucy resolves those that identify a Hangar project. An entry that links outside Hangar, or names no Hangar project, makes the dependency list incomplete; lucy warns rather than assuming it is complete. Spiget reports no dependency metadata, so lucy does not expand Spigot plugin dependencies and warns that they were not expanded; install required Spigot plugins yourself. Spiget premium resources have no public download.
+
+Only the version currently published by a Spiget resource has a fetchable download. Its version-specific download endpoint is not fetchable by lucy, while the resource-level download always serves the newest file, so `spiget:<id>@<older-version>` cannot be resolved by add or install, and `lucy info` may list versions that cannot be installed. `lucy upgrade` moves the package to the current version and rewrites an exact pin. When the resource publishes no newer build, the locked build stays and the manifest is unchanged. Externally hosted resources are also limited to the current version, and only when their single external URL points at a `.jar` file. The current-version URL can later serve different bytes; the lock pins the SHA-256 of the bytes lucy fetched, so replay fails verification instead of installing changed content under the same version.
+
+When Hangar reports a SHA-256 digest for a download, the lock verifies it; otherwise lucy pins the digest of the bytes it downloaded. Spiget publishes no checksum, so lucy always pins the digest of the bytes it downloaded: it can verify its own copy but cannot compare it with an upstream checksum. Neither source identifies an existing local jar by hash.
+
+Add `--with-optional` to include optional dependencies; they are recorded as explicit packages for future installations. See [`lucy remove`](lucy-remove) to remove a package.
+
+## Downgrade
+
+`--downgrade` moves a declared package one version below its locked version; `--downgrade=2` moves it back two. Steps follow version precedence, not publication date:
+
+```bash
+lucy add modrinth:lithium --downgrade
+lucy add modrinth:lithium --downgrade=2
+```
+
+Lucy records the older version exactly, replacing the package's previous selector (`any`, `stable`, `beta`, or an exact version). Builds must match the server's Minecraft version, ecosystem, and file filters. The server runtime stays unchanged. Packages you did not name retain compatible locked versions. Naming several packages moves all of them by the same number of steps or changes nothing.
+
+The package must be an enabled direct entry in `lucy.yaml`, and the lock must match the manifest. A step past the oldest available version fails without changes, as does a version that cannot be ordered (such as a Bukkit or Paper plugin). If the selected version is incompatible, Lucy fails rather than trying an older one. `--downgrade` cannot be combined with `--locked`, `--offline`, or a target written with `@version`.
+
+`--force` commits the same older version when package metadata reports a compatibility conflict, turning the failure into a warning. It does not waive runtime, Minecraft, or loader requirements, and it cannot overwrite files lucy does not manage.
+
+## Flags
+
+### Arguments
+
+**`package`** (string, required)
+
+One or more package references.
+
+References include the package source, such as `modrinth:lithium`, `curseforge:238222`, `hangar:HelpChat/PlaceholderAPI`, `spiget:6245`, or `mcdr:synced`. An `@` suffix pins a version, for example `modrinth:fabric-api@0.100.8`. Without `@`, a new requirement uses `any`.
+
+A bare name such as `lithium` works as a shortcut. `lucy` first looks for a unique match among the package names the current lock already records; if nothing matches, it falls back to Modrinth, or to the MCDR catalogue when adding an MCDR plugin. A name matching more than one locked package is an error asking for a `modrinth:project`-style reference rather than a guess. For Hangar and Spiget, use a source-qualified reference; without a prefix, only an exact project ID already in the lock resolves.
+
+Hangar accepts an `owner/slug` path, a bare slug that resolves to one project, or a numeric Hangar project ID. Spiget accepts a numeric SpigotMC resource ID or a resource name that matches exactly one resource.
+
+The manifest stores the source-qualified reference.
+
+**`--ecosystem`** (string)
+
+Target mod or plugin type for the request: `fabric`, `quilt`, `forge`, `neoforge`, `bukkit`, `paper`, or `mcdr`. Hangar and Spiget packages resolve only on `bukkit` or `paper`; other package ecosystems fail. A Quilt server also accepts the `fabric` target because it loads Fabric mods.
+
+**`--with-optional`** (boolean, default: `false`)
+
+Also pull in optional dependencies that would otherwise be skipped. Anything selected this way is written back into `lucy.yaml` as an explicit package, so it is included when the server is reconstructed later — not just for this run.
+
+**`--locked`** (boolean, default: `false`)
+
+Do not resolve new versions; fail when the lock cannot satisfy the request. Cannot be combined with `--downgrade`.
+
+**`--offline`** (boolean, default: `false`)
+
+Disallow network access. Adding a package changes the manifest, so a package that needs re-resolution fails under `--offline`; the flag is useful only when the lock already pins the result. Cannot be combined with `--downgrade`.
+
+**`--downgrade`** (integer, default: `1 when supplied`)
+
+Move each named package back from its locked version by a positive number of versions. A bare `--downgrade` means one step; supply any other count with `=`, as in `--downgrade=2`.
+
+**`--force`** (boolean, default: `false`)
+
+Requires `--downgrade`. Commit the selected older version even when package metadata reports a compatibility conflict, recording the conflict as a warning. Runtime, Minecraft, and loader requirements remain fatal, and unmanaged files are not overwritten.
+
+See also [Global Flags](Global-flags) and [`lucy remove`](lucy-remove).

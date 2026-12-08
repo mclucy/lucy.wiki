@@ -1,0 +1,78 @@
+# lucy search
+
+*Find mods and plugins*
+
+Search for a package by name:
+
+```bash
+lucy search worldedit
+```
+
+Narrow the search to a mod or plugin type, sort the results, or choose a source:
+
+```bash
+lucy search worldedit --ecosystem fabric --sort downloads
+lucy search luckperms --ecosystem paper --registry hangar --long
+```
+
+`--ecosystem` accepts `fabric`, `quilt`, `forge`, `neoforge`, `bukkit`, or `paper`; `--registry` accepts `modrinth`, `curseforge`, `hangar`, `spiget`, or `mcdr`. Sort by `relevance`, `downloads`, or `newest`. Add `--include-client` to include client-only mods.
+
+Use [`lucy info`](lucy-info) to inspect a result before adding it.
+
+## Sources
+
+Each source has its own catalogue and reports different metadata. Lucy queries a source only for platforms it can serve.
+
+| Source | Packages | Search filtering |
+|---|---|---|
+| `modrinth` | Fabric, Quilt, Forge, NeoForge, Bukkit, and Paper mods and plugins | Loader and server-side facets applied upstream; `paper` has no Modrinth facet, so it searches every server-side loader |
+| `curseforge` | Fabric, Forge, and NeoForge mods | Loader applied upstream; requires a configured API key |
+| `hangar` | Bukkit and Paper plugins | Paper filter applied upstream when one is requested |
+| `spiget` | Bukkit and Paper plugins | None; keyword search only |
+| `mcdr` | MCDReforged plugins | None; keyword search only |
+
+A search without `--ecosystem` queries Modrinth, CurseForge when configured, and the MCDReforged catalogue. Hangar and Spiget join only when you select `bukkit` or `paper`, or when you name one with `--registry`. Naming a source that cannot serve the requested ecosystem is an error.
+
+### Hangar
+
+Hangar is PaperMC's plugin platform. Its results carry the `owner/slug` identity, for example `hangar:HelpChat/PlaceholderAPI`, which is also the reference [`lucy add`](lucy-add) accepts; search prints it. Without an ecosystem filter, Hangar search returns every Hangar platform; `--ecosystem bukkit` or `paper` limits it to Paper projects. Waterfall and Velocity projects are outside lucy's supported package targets. Installation checks the Minecraft versions a Hangar version declares for the Paper platform rather than assuming compatibility.
+
+### Spiget
+
+Spiget is the SpigotMC resource API. Its identity is the numeric resource ID, for example `spiget:6245`, because display names are not unique; search prints the reference. Spiget offers no platform or Minecraft-version search filter, so `--ecosystem bukkit` or `paper` selects Spiget without narrowing its results, and only a resource's current version can be installed. Inspect a result with [`lucy info`](lucy-info) before adding it.
+
+## Flags
+
+### Arguments
+
+**`query`** (string, required)
+
+The search term. It is passed directly to each selected source.
+
+**`--ecosystem`** (string)
+
+Filter results to a mod or plugin type. Accepted values: `fabric`, `quilt`, `forge`, `neoforge`, `bukkit`, `paper`. The filter also restricts which sources are queried: mod ecosystems select Modrinth and CurseForge when configured, while `bukkit` and `paper` select Modrinth, Hangar, and Spiget. Modrinth has no Paper facet, so `paper` leaves its results unfiltered beyond server-side packages.
+
+**`--registry, -s`** (string)
+
+Restrict the search to one source instead of querying all applicable ones. Accepted values: `modrinth`, `curseforge`, `hangar`, `spiget`, `mcdr`. A source is rejected when it cannot serve the selected ecosystem.
+
+**`--sort`** (string, default: `relevance`)
+
+Sort order for each source's results. Sorting is applied after those results are returned. Sources that report the sorting field are sorted by it; others keep their own order.
+
+| Value | Description |
+|---|---|
+| `relevance` | Preserve the order returned by the source (default) |
+| `downloads` | Sort by total download count, descending |
+| `newest` | Sort by last-updated date, descending |
+
+**`--include-client, -c`** (boolean, default: `false`)
+
+Ask Modrinth to include client-only mods. Modrinth is the only source with a client/server facet; Hangar, Spiget, and the MCDReforged catalogue publish server-side packages only, and CurseForge cannot filter by client side.
+
+**`--long, -l`** (boolean, default: `false`)
+
+Use the expanded output format. Shows the metadata the source provides, such as the description, download count, and last-updated time, in one block per result instead of the compact table.
+
+See also [Global Flags](Global-flags) and [`lucy info`](lucy-info).

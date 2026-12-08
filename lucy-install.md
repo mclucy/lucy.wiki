@@ -1,0 +1,172 @@
+# lucy install
+
+*Install a server from its manifest and lock file*
+
+`lucy install` makes the current directory match `lucy.yaml` and `lucy-lock.yaml`. Run it after changing the manifest, on a fresh machine, or in CI to reproduce a server exactly.
+
+```bash
+lucy install
+```
+
+If `lucy.yaml` changed, lucy resolves a new lock before installing. With only `lucy-lock.yaml` present, lucy rebuilds from the lock alone and registers the workspace as a lock-only entry; commit both files to keep the named-server option.
+
+For CI, `lucy install --locked` fails when the lock is missing or out of date instead of resolving new versions.
+
+## What install changes
+
+Install places the files the lock lists. It removes files it installed or took over earlier that the lock no longer lists, including the previous version of a package it upgrades; unmanaged files stay in place.
+
+Runtime outputs are the files the server build produces: server jars, `libraries/`, `versions/`, `cache/`, launchers, and run scripts. Lucy owns them as the runtime image of the locked recipe. An existing file with the same bytes becomes owned without a rewrite. A file with other bytes is replaced, and its previous content is kept under `.lucy/displaced/<transaction-id>/files/` with an `index.yaml` beside it that records its path, SHA-256, and mode. Lucy never deletes displaced files; remove them yourself. Human output reports the count (`Kept N replaced file(s) in .lucy/displaced/`), and JSON results list the paths in `files.displaced`.
+
+Displacement happens after the install commit point. An install interrupted before it restores the original files from rollback data, and the next Lucy run completes an interrupted cleanup.
+
+Installation stops when an unmanaged file occupies a package destination; pass `--overwrite` to replace files already there. `--overwrite` does not apply to runtime outputs, which never need it. The receipt hash in `.lucy/install.yaml` is a conflict baseline, not a reproducibility pin: for a package file, a changed digest stops the install unless `--overwrite` is passed. Re-initialization preserves those baselines. Seed files are user-owned: modifying one never blocks installation or triggers replacement.
+
+Use [`lucy init`](lucy-init) to adopt an existing server without running installers.
+
+Later installs reuse the runtime when its receipt matches the lock's recipe and every runtime file the receipt owns is unchanged.
+
+When the runtime needs preparation, a verified bootstrap from another workspace with the same build and inputs can be restored, provided every restored file still matches the saved build. `--refresh-bootstrap` runs the build again instead.
+
+Installation also refuses a server with unsatisfied mod dependencies; `--accept-broken` installs the declared packages anyway.
+
+`--with-optional` adds optional dependencies and writes them into `lucy.yaml`, so they remain part of the server on later installs. It resolves again even when the lock is current.
+
+Files tracked with [`lucy file`](lucy-file) are not overwritten. If an immutable tracked file differs from its accepted contents, lucy warns and leaves your copy in place.
+
+## Offline
+
+`lucy install --offline` uses only files already present in the global artifact store or the shared network cache. It replays a current lock in a new workspace when every required artifact is available and the required local prerequisites are present, such as a Java runtime for a step that runs Java. It fails when the manifest needs a new resolution, an artifact is unavailable, or a prerequisite is missing. A file whose contents differ from the lock counts as missing, even if it exists. If the lock records multiple checksums, each must match.
+
+### Artifact store and download cache
+
+Lucy keeps verified artifacts and reusable bootstrap files in a per-user store. Clearing the network cache leaves them in place. `lucy store gc` removes objects and bootstrap snapshots that no registered lock needs.
+
+The network cache remains a separate, expiring copy of upstream responses and downloads. `lucy cache clear` empties it without touching the artifact store or the files in a server directory. Run an online install before relying on `--offline` when the artifact is missing from the store.
+
+## MCDReforged
+
+When the lock includes MCDReforged, the pinned `mcdreforged` executable must be on `PATH` before you run `lucy install`. Install it in an isolated environment:
+
+```bash
+pipx install mcdreforged==2.14.0
+```
+
+Use the version `lucy.yaml` pins when it names an exact version. A floating selector such as `latest` keeps the exact version already recorded in `lucy-lock.yaml`, so install that version. If Lucy cannot find the executable, the error names the required version and gives an install command. If the installed version differs, the error shows both versions and explains how to replace it or update `lucy.yaml`.
+
+Install any Python packages the locked plugins need into the same Python environment. When they are missing, the error names the interpreter and the required packages and prints the `pip install` command to run.
+
+## Java
+
+Java version mismatches are warnings, not install errors. If a step needs a runtime and none is installed, the command stops and suggests `--java`. That flag installs a suitable runtime without changing your default Java. If you selected a runtime with `java.home` in [`lucy config`](lucy-config), `--java` keeps your choice. Under `--offline`, `--java` fails instead of downloading.
+
+`--add-java-repository` lets `--java` add the Java vendor's package repository to your system package manager. Under `--no-interactive`, Lucy never elevates: package-manager methods are skipped, and the per-user download is used instead.
+
+## Known servers
+
+Lucy keeps a list of servers for your user account in your user data directory. The list is shared by every shell and project and records locations only. A server appears after [`lucy create`](lucy-create), [`lucy init`](lucy-init), or `lucy install` registers it; [`lucy deinit`](lucy-deinit) removes the entry. If the server directory was deleted instead, [`lucy server forget`](#lucy-server-forget) removes the stale entry.
+
+Every install registers its workspace before it acquires artifacts. A manifest may omit `name`; the server remains registered but cannot be selected by name. A lock-only installation is registered as a `lock-only` entry. Registration failure fails the installation because `lucy store gc` needs a registered server to retain its artifacts. Registration warns when another server already uses the name.
+
+### lucy server list
+
+```bash
+lucy server list
+lucy server ls
+```
+
+Lists each registered server's name, state, and path. `list` and `ls` are the same command.
+
+|State|Meaning|
+|---|---|
+|`available`|The path exists and its manifest can be read and validated.|
+|`lock-only`|The path exists and holds a valid `lucy-lock.yaml`, but no manifest. Collection retains its lock's artifacts; `--server` cannot select it.|
+|`missing`|The path no longer exists, for example because a drive is disconnected.|
+|`unreadable`|The path or manifest exists, but lucy cannot inspect it, usually because of permissions or an I/O error.|
+|`invalid`|The path exists but does not contain a valid lucy manifest, or the registry entry itself cannot be interpreted.|
+
+The listing checks each registered target without changing it. A missing server stays in the list. Reconnect a disconnected drive and list again to see it as `available`. [`lucy deinit`](lucy-deinit) removes the entry of a server that still exists; `lucy server forget` removes one whose directory is gone.
+
+An empty name is shown as `-`. An unnamed server cannot be selected with `--server`. Lock-only, missing, unreadable, and invalid entries also cannot be selected.
+
+### lucy server forget
+
+```bash
+lucy server forget "/srv/minecraft/survival"
+```
+
+Removes one registry entry whose recorded server directory no longer exists. Pass the path exactly as `lucy server list` prints it, quoted when it contains spaces. The target must be confirmed missing; the command fails and changes nothing when the path still exists, cannot be inspected, matches no entry, or matches more than one entry.
+
+Forget removes only the registry entry. It never deletes the server directory, its files, or stored artifacts; run [`lucy store gc`](lucy-store#lucy-store-gc) afterwards to reclaim artifacts that only that server's lock referenced. Use it only when the directory was deleted. A disconnected drive also lists as `missing`, so reconnect the drive instead of forgetting the entry. If the server moved, run `lucy install` in its new location so its entry and lock are current.
+
+### lucy server rename
+
+```bash
+lucy server rename <server> <name>
+```
+
+Renames a registered server. `<server>` must match exactly one available name; when several servers share it, the command fails, lists the matching paths, and changes nothing.
+
+`<name>` becomes the top-level `name` in that server's `lucy.yaml`. It is trimmed and must be non-empty and printable. Renaming to a name another server already uses is allowed with a warning; selecting that name then fails until you change one manifest's `name` directly. Renaming to the current name changes nothing and still refreshes the registration.
+
+Only the name changes. The installed server, packages, worlds, configuration, and directory stay in place. The lock ignores the name.
+
+### Machine-readable output
+
+`lucy server list --json` prints one array. Each entry has `name`, `path`, and `state`, plus `problem` when there is a problem.
+
+```json
+[
+  {
+    "name": "survival",
+    "path": "/srv/minecraft/survival",
+    "state": "available"
+  }
+]
+```
+
+`lucy server rename --json` prints the previous name, the new `name`, and the server `path`, plus `warnings` from registration, for example when the new name is already in use.
+
+`lucy server forget --json` prints the removed entry's `path`.
+
+## Flags
+
+**`--locked`** (boolean, default: `false`)
+
+Do not resolve new versions; fail when the lock is missing or cannot satisfy the manifest.
+
+**`--offline`** (boolean, default: `false`)
+
+Disallow network access. Missing files must already be available in the cache.
+
+**`--with-optional`** (boolean, default: `false`)
+
+Also install optional dependencies and record them in `lucy.yaml` as explicit packages. Cannot be combined with `--locked`.
+
+**`--accept-broken`** (boolean, default: `false`)
+
+Install the declared packages even when a mod dependency is missing or a version falls outside its required range. Each problem is reported as a warning.
+
+**`--overwrite`** (boolean, default: `false`)
+
+Replace files already present at package destinations. Runtime outputs never need it.
+
+**`--force, -f`** (boolean, default: `false`)
+
+Combine `--accept-broken` and `--overwrite`.
+
+**`--java`** (boolean, default: `false`)
+
+Install the Java runtime the server asks for when no installed runtime meets it.
+
+**`--add-java-repository`** (boolean, default: `false`)
+
+Let `--java` add the Java vendor's package repository to the system package manager.
+
+**`--refresh-bootstrap`** (boolean, default: `false`)
+
+Run bootstrap again instead of reusing the current runtime or a saved snapshot.
+
+`--json` prints a machine-readable result, and `--no-interactive` produces append-only output for CI logs. See [Global Flags](Global-flags).
+
+See also [`lucy add`](lucy-add), [`lucy remove`](lucy-remove), [`lucy upgrade`](lucy-upgrade), and [`lucy file`](lucy-file).

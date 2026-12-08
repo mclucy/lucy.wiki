@@ -1,0 +1,104 @@
+# lucy import
+
+*Create a workspace from a server archive or modpack*
+
+`lucy import` turns a server archive into a lucy workspace. It reads a local file or a direct `http` or `https` download link and unpacks the server into the target directory. When import identifies a server, it writes `lucy.yaml` and `lucy-lock.yaml`, the same files [`lucy init`](lucy-init) produces for a server that is already on disk. Otherwise import extracts the archive as-is and asks you to run `lucy init` once the modpack is set up.
+
+```bash
+lucy import ~/Downloads/server-pack.zip
+lucy import https://example.com/packs/all-the-mods.mrpack --directory mods
+lucy import modrinth:all-the-mods@1.2.0
+```
+
+## Supported sources
+
+Import accepts two kinds of source:
+
+- A Modrinth modpack in `.mrpack` format. Import reads the declared Minecraft version and loader, installs that loader into the workspace, and records the modpack's server-side files.
+- A server directory packed as a `.zip` or `.tar.gz` archive. Import detects the server software the same way `lucy init` does.
+
+A server archive may contain a Forge or NeoForge installer. Import runs that installer to provision the server. A Fabric or Quilt installer declares no install profile, so import extracts it without running it and reports that no server was detected; run it yourself before `lucy init`. Import identifies the loader from the archive contents rather than from a filename.
+
+Sources are a local path, a direct link to the archive, or a remote modpack reference described below. Relative local paths resolve against the current directory.
+
+Client packs are supported on a best-effort basis. Import keeps the files the server loader can read and removes files whose own descriptors declare client-only support. Expect missing features, and expect some overrides not to apply. Import continues and reports what it could not use.
+
+## When no server is detected
+
+Some archives hold a modpack that is not set up yet. When import finds no server software, it extracts every file into the target directory, leaves workspace creation to `lucy init`, and prints this warning:
+
+```text
+no server detected; the archive was extracted as-is. Run `lucy init` once the modpack is set up.
+```
+
+The directory then holds the unpacked files for you to set up and initialize later with [`lucy init`](lucy-init).
+
+## Remote modpacks
+
+Instead of a file, pass a modpack identifier or a modpack page URL. Lucy asks the provider which pack file the modpack publishes, downloads that file, and imports it the same way:
+
+- `modrinth:<slug>` or `https://modrinth.com/modpack/<slug>` imports a Modrinth modpack.
+- `curseforge:<slug-or-id>` or `https://www.curseforge.com/minecraft/modpacks/<slug>` imports a CurseForge modpack.
+
+Without a pin, import uses the newest pack the provider lists. Pin a version or file with `@` or with a version or file page:
+
+- `modrinth:all-the-mods@1.2.0` or `https://modrinth.com/modpack/all-the-mods/version/1.2.0` pins a Modrinth version, given by its version number or version ID.
+- `curseforge:all-the-mods@4567890` or `https://www.curseforge.com/minecraft/modpacks/all-the-mods/files/4567890` pins a CurseForge file, given by its numeric file ID.
+
+Lucy builds in a CurseForge API key. Set `curseforge.api_key` in your lucy configuration to override it (see [`lucy config`](lucy-config)). An empty value keeps the embedded key.
+
+Import checks the hashes the provider publishes for the pack, preferring SHA-512 over SHA-1. A resolved pack that publishes neither is rejected, so pass `--sha256` to supply the expected checksum yourself. Other `http` and `https` links are downloaded directly and are checked only by `--sha256`.
+
+## Choose the target directory
+
+By default, import uses the current directory when it is empty or does not exist. When the current directory has files in it, import creates a new directory named after the archive. For example, `All The Mods.mrpack` becomes `all-the-mods`. For a remote modpack, the new directory is named after the project, so `modrinth:all-the-mods` becomes `all-the-mods`.
+
+Pass `--directory` to choose the target yourself. A relative path resolves against the current directory. Import writes into an empty or absent target directory you name and fails on a non-empty one rather than overwriting an existing workspace.
+
+The workspace name defaults to the target directory's name. Pass `--name` to store a different one.
+
+## Verify the download
+
+Pass `--sha256` with the expected checksum of the archive, as 64 hexadecimal characters. Import fails when the archive does not match it. A remote modpack whose pack publishes no hash is rejected unless you pass this flag.
+
+## What gets reported
+
+Import reports the number of server files it kept after filtering, the number of client-only files skipped, and the number of packages Lucy manages. It lists observed unmanaged package files for you to review.
+
+When import detects no server, the report states that no server was detected and gives the number of extracted files. It lists unmanaged package files and review lines; the managed package count appears only when a server is detected.
+
+Imported packages are managed from then on, the same as packages recorded by `lucy init`. See [`lucy install`](lucy-install) for how later changes take effect.
+
+Warnings appear on stderr and in the JSON result.
+
+## Flags
+
+**`--directory, -d`** (string)
+
+Directory to create the workspace in. Resolves against the current directory. Defaults to the current directory when it is empty or absent, and otherwise to a new directory named after the source.
+
+**`--name`** (string)
+
+Server name stored as the top-level `name` in `lucy.yaml`. Defaults to the target directory's name. The name is trimmed and must be non-empty and printable.
+
+**`--mcdr-version`** (string)
+
+Record MCDReforged at this version as the server wrapper.
+
+**`--sha256`** (string)
+
+Expected SHA-256 checksum of the source archive, as 64 hexadecimal characters.
+
+**`--core`** (string)
+
+Expect this server product. No match fails and lists the products found.
+
+**`--core-version`** (string)
+
+Expect this exact server product version. Requires `--core`.
+
+**`--minecraft`** (string)
+
+Expect this exact Minecraft version.
+
+See also [Global Flags](Global-flags), [`lucy init`](lucy-init), and [`lucy create`](lucy-create).

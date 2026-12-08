@@ -1,0 +1,34 @@
+# lucy self-update
+
+*Update the lucy binary in place*
+
+```bash
+lucy self-update
+lucy self-update --check
+```
+
+The command reads the release manifest at `https://lucy.lc/latest.json`, selects the archive for the running operating system and architecture, verifies its SHA-256 digest, runs the staged binary once, and replaces the current executable.
+
+`--check` reports the manifest version and whether an update is available.
+
+## Managed installations
+
+The command updates binaries installed by the script or a release archive. For other installations, it names the correct update path instead:
+
+- Homebrew: `brew upgrade --cask lucy`
+- Go: `go install github.com/mclucy/lucy@latest`
+- Nix: upgrade the flake input or profile
+- Docker: pull the latest image
+- A directory without write access for the current user
+
+Use `--force` to update a development build created by `task build`.
+
+The command works outside a workspace.
+
+## Output
+
+`--json` returns a `self-update` document with the current and latest versions, whether an update is available, the action taken, the selected asset and checksum, the executable path, and the release URL.
+
+A failed checksum or a staged binary that fails to start leaves the installed binary unchanged.
+
+See [Global Flags](Global-flags) for JSON and output options.

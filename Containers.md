@@ -1,0 +1,89 @@
+# Containers
+
+*Run the lucy CLI from the official container image*
+
+> [!WARNING]
+> Lucy is pre-beta software. Avoid using it in production; it may cause permanent data loss.
+
+`ghcr.io/mclucy/lucy` packages the `lucy` CLI for Linux on `amd64` and `arm64`. Use it where installing a binary is inconvenient: CI jobs, Kubernetes init containers, and hosts you prefer to keep untouched. Run the Minecraft server separately.
+
+## What is inside
+
+The image contains the CLI and tools it calls directly, including Git for [`lucy compile`](lucy-compile).
+
+## Converge a server directory
+
+The image works in `/workspace`, so mount the server directory there:
+
+```bash
+docker run --rm -v "$PWD:/workspace" ghcr.io/mclucy/lucy install --locked
+```
+
+`--locked` requires an up-to-date `lucy-lock.yaml`.
+
+The image runs as root by default, so on Linux the files it writes into a bind mount belong to root. To keep your own ownership, run as the built-in `lucy` account, which uses UID and GID 1000:
+
+```bash
+docker run --rm --user 1000:1000 -v "$PWD:/workspace" ghcr.io/mclucy/lucy install --locked
+```
+
+## Keep state between runs
+
+Lucy keeps the [artifact store](lucy-install#artifact-store-and-download-cache), provisioned Java runtimes, and global configuration under the home directory. Mount a volume to reuse them:
+
+```bash
+docker run --rm --user 1000:1000 \
+  -v lucy-home:/home/lucy \
+  -v "$PWD:/workspace" \
+  ghcr.io/mclucy/lucy install
+```
+
+Reuse the volume across runs to avoid downloading everything each time. A one-off job can skip the volume; when it runs under an arbitrary user ID, add `-e HOME=/tmp` so lucy can write its cache.
+
+## Java
+
+Let the install provision a Java runtime:
+
+```bash
+docker run --rm -v "$PWD:/workspace" ghcr.io/mclucy/lucy install --java
+```
+
+A container run without a terminal is non-interactive, so lucy never elevates and never offers a system package manager. Provisioning uses the managed download into the container's home directory: it needs network access, writes no system files, and needs a writable home. Under an arbitrary user ID, add `-e HOME=/tmp`. In CI, keep `/home/lucy` (or the configured home) on a volume to reuse the runtime across jobs.
+
+Alternatively mount a JDK into the container and point `JAVA_HOME` at it, or select it with `java.home` in [`lucy config`](lucy-config). Under `--offline`, the runtime must already be present because provisioning downloads it.
+
+## MCDReforged
+
+When `lucy.yaml` or the lock includes MCDReforged, extend the image so the matching `mcdreforged` executable is on `PATH`. The base image ships no Python, so install it first:
+
+```dockerfile
+FROM ghcr.io/mclucy/lucy:latest
+USER root
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 python3-venv pipx \
+  && rm -rf /var/lib/apt/lists/*
+RUN pipx install mcdreforged==2.14.0
+ENV PATH="/home/lucy/.local/bin:${PATH}"
+```
+
+Use the extended image in place of `ghcr.io/mclucy/lucy` in every example on this page. Use the lock-pinned version under `lucy install --locked`. A run without `--locked` resolves the version and the plugin set again, so add both to the image before that run. A floating selector such as `latest` keeps the exact version already recorded in `lucy-lock.yaml`, so install that version. When the container runs as the `lucy` account instead of root, install MCDReforged under that account and put its `pipx` bin directory on `PATH`. Install the Python packages the plugins need into that same environment. If a separate server container runs the workspace, it needs `mcdreforged` on its own `PATH`, with those packages installed in the Python environment that command uses.
+
+## Kubernetes init container
+
+```yaml
+initContainers:
+  - name: lucy
+    image: ghcr.io/mclucy/lucy:0.1.0
+    args: ["install", "--locked"]
+    volumeMounts:
+      - name: server
+        mountPath: /workspace
+      - name: lucy-home
+        mountPath: /home/lucy
+```
+
+Pin a released version or digest rather than a moving tag.
+
+## Telemetry
+
+The image sets `DO_NOT_TRACK=1`, because each container would otherwise report as a separate installation. Enable it for a run with `-e DO_NOT_TRACK=0`.

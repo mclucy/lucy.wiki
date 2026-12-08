@@ -1,0 +1,67 @@
+# Track files and accept revisions
+
+*Choose a file's change policy and accept new contents*
+
+## Track files
+
+Run `lucy file track` for files that already exist. You can list several paths at once:
+
+```bash
+lucy file track server.properties config/example.json
+```
+
+Lucy saves their current contents as accepted revisions. Add `--immutable` to warn about later changes, or `--no-hash` to check only that the files exist. A presence-only file cannot be recovered.
+
+You can also select files with shell-style patterns. Quote them so the workspace, not your shell, resolves them:
+
+```bash
+lucy file track 'config/*.json'
+lucy file track 'scripts/**/*.sh'
+```
+
+`*` and `?` match within one path component, character classes such as `[abc]` and `[!abc]` match one character, and `**` matches any number of directories, including none. One invocation tracks every match atomically. Directories are skipped with a warning, and a pattern that matches no file or directory fails instead of tracking nothing. Hidden files require an explicit leading dot; `.lucy` and `.git` are never selected.
+
+To provide a recovery source when tracking a file, pass its URL:
+
+```bash
+lucy file track --recover-url https://example.com/config.json config/example.json
+```
+
+## Accept changes
+
+After editing a tracked file, save its current contents as the accepted revision:
+
+```bash
+lucy file update config/example.json
+```
+
+You can list several paths, use shell-style patterns such as `config/*.json`, or use `lucy file update --all`. Hidden tracked paths require an explicit leading dot. For an immutable file, accepting the change stops warnings about the new contents.
+
+To download and accept the current contents from a configured recovery URL, use:
+
+```bash
+lucy file update --from-source config/example.json
+```
+
+This replaces the working file; lucy keeps a local copy of the displaced contents.
+
+## Change the policy
+
+Locking a file accepts its current contents and warns about later changes. Unlocking allows changes without warnings while keeping the accepted revision.
+
+```bash
+lucy file lock config/example.json
+lucy file unlock config/example.json
+```
+
+`lock` and `unlock` accept the same shell-style patterns as `update`; a pattern matches tracked declarations, and `lock` skips a matched file that has no working copy.
+
+To stop tracking a file without deleting it, run:
+
+```bash
+lucy file untrack config/example.json
+```
+
+`untrack` accepts the same patterns; it warns about files that are already untracked and leaves directories alone.
+
+Continue with [Recover and revert files](Recover-and-revert-files).

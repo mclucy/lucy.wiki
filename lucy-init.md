@@ -1,0 +1,72 @@
+# lucy init
+
+*Adopt an existing server directory*
+
+`lucy init` turns an existing server directory into a lucy workspace. It writes `lucy.yaml`, which records the server you want, and resolves `lucy-lock.yaml`, which records the exact files that satisfy it. Later commands read the manifest as the source of truth.
+
+The generated manifest names the server and registers it in your user's [known-server list](lucy-install#known-servers). The name defaults to the current directory's base name, or to the existing name when `--force` replaces a manifest. Pass `--name` to store a different one.
+
+```bash
+cd path/to/server
+lucy init
+```
+
+Init detects the installed server software, Minecraft version, mods, and plugins, and checks their release information. It saves local files that match the lock to the artifact store for later installs and can download missing artifacts during resolution. Before detection, init runs recovery, which can restore runtime files from an interrupted install.
+
+Init compares existing runtime files with a build of the locked server and records ownership of matching managed files without writing any runtime files. If there is no saved build, init can build the server offline in a private directory. The first build can take time for Forge or Paper. If the build is unavailable offline, init can still own files that match the lock's checksums. The next [`lucy install`](lucy-install) verifies and takes ownership of the remaining runtime files.
+
+Init does not start the server, accept the EULA, or migrate a world. To set up a new server, use [`lucy create`](lucy-create).
+
+## Choose a server
+
+If the directory holds more than one server, lucy asks which one to adopt. Narrow the choice without a prompt with `--core <product>`, `--core-version <version>`, and `--minecraft <version>`; without a terminal, lucy fails and prints the command to use. In a workspace that already has a manifest, `--force` together with these filters switches to a different installed server.
+
+If no server is detected, init fails.
+
+## Existing manifest
+
+`lucy init` never overwrites `lucy.yaml` without `--force`. Replacing a manifest discards the package declarations it contained.
+
+## What gets recorded
+
+Init records the server name, software, Minecraft version, server directory, and the installed mods and plugins it recognizes. Packages it recognizes are managed from then on: later installs can replace or remove them. A package without a matching release stays unmanaged. If a provider lookup fails and no other provider identifies the file, the warning names the failed provider so you can distinguish an incomplete lookup from a search that found no match.
+
+The name is metadata. Init registers the workspace so the artifact store can retain the lock's artifacts; a registration failure fails the command. Registration warns when another registered server already uses the name, and `--server` cannot select an ambiguous name until one manifest is renamed.
+
+Init creates `lucy.yaml` and `.lucy/config.yaml`. An existing configuration file is preserved. See [`lucy config`](lucy-config).
+
+## MCDReforged
+
+Init records MCDReforged as the server wrapper when it finds an MCDReforged workspace. If init cannot read the installed MCDReforged version, it warns and records the selector `any`. The lock then records the latest published release. Pass `--mcdr-version` to pin the release that the server already runs.
+
+## Versions
+
+The Minecraft version and the server version are validated together. A combination the software never published is rejected rather than producing a server that cannot boot, and the manifest stores concrete versions so installs stay reproducible.
+
+## Flags
+
+**`--name`** (string)
+
+Server name stored as the top-level `name` in `lucy.yaml` and used in the known-server list. Defaults to the current directory's base name, or to the existing name when `--force` replaces a manifest. The name is trimmed and must be non-empty and printable.
+
+**`--mcdr-version`** (string)
+
+Record MCDReforged at this version as the server wrapper.
+
+**`--core`** (string)
+
+Expect this server product. Matching happens after full discovery; no match fails and lists the installed products.
+
+**`--core-version`** (string)
+
+Expect this exact server product version. Requires `--core`.
+
+**`--minecraft`** (string)
+
+Expect this exact Minecraft version.
+
+**`--force, -f`** (boolean, default: `false`)
+
+Replace an existing `lucy.yaml`.
+
+See also [Global Flags](Global-flags), [known servers](lucy-install#known-servers), [`lucy create`](lucy-create), and [`lucy install`](lucy-install).

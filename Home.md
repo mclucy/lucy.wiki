@@ -1,0 +1,11 @@
+# Introduction
+
+*The package manager for Minecraft servers*
+
+Lucy helps you set up Minecraft servers, manage them easily, and efficiently reproduce the installation anywhere. From the server hosted among your friends to mass deployments with hundreds of servers.
+
+`lucy.yaml` records your choices; `lucy-lock.yaml` records the resolved files. Keep both with your server configuration to reproduce the installation later.
+
+Start with the [quickstart](Quickstart).
+
+[github.com/mclucy/lucy](https://github.com/mclucy/lucy)
